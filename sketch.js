@@ -1,18 +1,16 @@
-let osc;
-let isOn = false;
 let faceMesh;
 let handPose;
 let video;
-let hands = [];
 let faces = [];
-
-let options = { maxFaces: 1, refineLandmarks: false, flipHorizontal: false };
+let hands = [];
+let sonido;
+let prendido = false;
 let pinch = 0;
-let rojo;
 
 function preload() {
   handPose = ml5.handPose();
-  faceMesh = ml5.faceMesh(options);
+  faceMesh = ml5.faceMesh({ maxFaces: 1 });
+  sonido = loadSound("Luces.mp3");
 }
 
 function setup() {
@@ -20,72 +18,67 @@ function setup() {
   video = createCapture(VIDEO);
   video.size(800, 600);
   video.hide();
+
   handPose.detectStart(video, gotHands);
   faceMesh.detectStart(video, gotFaces);
 
-  osc = new p5.Oscillator("square");
-  osc.amp(0.03);
+  sonido.setVolume(0);
 }
 
 function draw() {
-  background(225);
-
   image(video, 0, 0, width, height);
-  //nariz roja
+
+  // Si hay cara y mano → aparece nariz
   if (faces.length > 0 && hands.length > 0) {
-    let face = faces[0];
+    let nariz = faces[0].keypoints[1];
 
-    // PUNTO DE LA NARIZ (keypoint 1)
-    let nariz = face.keypoints[1];
+    let dedo = hands[0].index_finger_tip;
+    let pulgar = hands[0].thumb_tip;
 
-    if (hands.length > 0) {
-      let finger = hands[0].index_finger_tip; // cuando los dedos están juntos → 0 (transparente)
-      let thumb = hands[0].thumb_tip; // cuando están separados → 255 (rojo fuerte)
+    pinch = dist(dedo.x, dedo.y, pulgar.x, pulgar.y);
 
-      pinch = dist(finger.x, finger.y, thumb.x, thumb.y);
+    let r = map(pinch, 0, 60, 255, 0);
+    let g = map(pinch, 60, 120, 0, 255);
+    let b = map(pinch, 100, 230, 0, 255);
 
-      rojo = constrain(map(pinch, 0, 200, 0, 255), 0, 255);
-    }
+    r = constrain(r, 0, 255);
+    g = constrain(g, 0, 255);
+    b = constrain(b, 0, 255);
 
-    fill(255, 0, 0, rojo);
+    let ctx = drawingContext;
+
+    ctx.shadowBlur = 30;
+    ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
+
+    let tamanariz = map(pinch, 20, 200, 20, 120);
+    tamanariz = constrain(tamanariz, 12, 55);
+
     noStroke();
-    circle(nariz.x, nariz.y, 40);
-  }
+    fill(r, g, b);
+    circle(nariz.x, nariz.y, tamanariz);
 
-  //manos y sonido con las manos
-  if (hands.length > 0) {
-    if (!isOn) {
-      osc.start();
-      isOn = true;
+    ctx.shadowBlur = 0;
+
+    let vol = map(pinch, 0, 200, 0, 0.15);
+    vol = constrain(vol, 0, 0.15);
+    sonido.setVolume(vol);
+
+    if (!prendido) {
+      sonido.play();
+      prendido = true;
     }
-
-    let finger = hands[0].index_finger_tip;
-    let thumb = hands[0].thumb_tip;
-
-    let centerX = (finger.x + thumb.x) / 2;
-    let centerY = (finger.y + thumb.y) / 2;
-
-    let pinch = dist(finger.x, finger.y, thumb.x, thumb.y);
-
-    fill(0, 255, 0, 200);
-    stroke(0);
-    strokeWeight(2);
-    circle(centerX, centerY, pinch);
-
-    let soni = floor(map(pinch, 0, 400, 0, 3));
-    let notas = [523, 587, 659, 698, 784, 880, 987, 1046]; // 8 tonos típicos de luces navideñas
-    osc.freq(notas[soni]);
   } else {
-    if (isOn) {
-      osc.stop();
-      isOn = false;
+    if (prendido) {
+      sonido.stop();
+      prendido = false;
     }
   }
 }
 
-function gotHands(results) {
-  hands = results;
+function gotHands(resultados) {
+  hands = resultados;
 }
-function gotFaces(results) {
-  faces = results;
+
+function gotFaces(resultados) {
+  faces = resultados;
 }
